@@ -1,9 +1,6 @@
 from groq import Groq
 from config.settings import settings
 
-# Créer le client Groq
-client = Groq(api_key=settings.GROQ_API_KEY)
-
 async def generate_text(prompt: str) -> str:
     """
     Génère du texte avec Groq (LLaMA 3.3)
@@ -14,10 +11,16 @@ async def generate_text(prompt: str) -> str:
     Returns:
         Le texte généré par l'IA
     """
+    if not settings.GROQ_API_KEY:
+        raise Exception("GROQ_API_KEY manquante dans les variables d'environnement")
+        
     try:
+        # Créer le client Groq
+        client = Groq(api_key=settings.GROQ_API_KEY)
+        
         # Appeler l'API Groq
         response = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",  # ✅ Nouveau modèle
+            model="llama-3.3-70b-versatile",
             messages=[
                 {
                     "role": "system",

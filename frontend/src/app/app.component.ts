@@ -1,7 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ApiService, GenerateResponse } from './services/api.service';
+import { ApiService, GenerateResponse, User, ChatHistory } from './services/api.service';
 
 @Component({
   selector: 'app-root',
@@ -10,7 +10,7 @@ import { ApiService, GenerateResponse } from './services/api.service';
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss']
 })
-export class AppComponent {
+export class AppComponent implements OnInit {
   
   // ===== VARIABLES =====
   
@@ -24,6 +24,16 @@ export class AppComponent {
   isLoading: boolean = false;
   error: string = '';
   
+  // Auth
+  currentUser: User | null = null;
+  showAuth: boolean = false;
+  isLogin: boolean = true;
+  authData = { email: '', password: '', full_name: '' };
+  
+  // Historique
+  history: ChatHistory[] = [];
+  showHistory: boolean = false;
+
   // Styles disponibles pour les images IA
   imageStyles = [
     { value: 'general', label: '🎨 Général' },
@@ -38,8 +48,62 @@ export class AppComponent {
   // ===== CONSTRUCTEUR =====
   
   constructor(private apiService: ApiService) { }
+
+  ngOnInit(): void {
+    this.apiService.currentUser$.subscribe(user => {
+      this.currentUser = user;
+      if (user) {
+        this.loadHistory();
+      }
+    });
+  }
   
-  // ===== MÉTHODES =====
+  // ===== MÉTHODES AUTH =====
+
+  toggleAuth(): void {
+    this.showAuth = !this.showAuth;
+  }
+
+  switchAuthMode(): void {
+    this.isLogin = !this.isLogin;
+  }
+
+  handleAuth(): void {
+    this.isLoading = true;
+    this.error = '';
+
+    if (this.isLogin) {
+      this.apiService.login({ email: this.authData.email, password: this.authData.password }).subscribe({
+        next: () => {
+          this.isLoading = false;
+          this.showAuth = false;
+        },
+        error: (err) => {
+          this.error = err.message;
+          this.isLoading = false;
+        }
+      });
+    } else {
+      this.apiService.signup(this.authData).subscribe({
+        next: () => {
+          this.isLoading = false;
+          this.showAuth = false;
+        },
+        error: (err) => {
+          this.error = err.message;
+          this.isLoading = false;
+        }
+      });
+    }
+  }
+
+  logout(): void {
+    this.apiService.logout();
+    this.clearResults();
+    this.history = [];
+  }
+
+  // ===== MÉTHODES GÉNÉRATION =====
   
   selectType(type: 'text' | 'image' | 'video'): void {
     this.selectedType = type;
@@ -53,6 +117,11 @@ export class AppComponent {
   }
   
   generate(): void {
+    if (!this.currentUser) {
+      this.showAuth = true;
+      return;
+    }
+
     if (!this.prompt.trim()) {
       this.error = 'Veuillez entrer un prompt';
       return;
@@ -79,9 +148,10 @@ export class AppComponent {
       next: (response: GenerateResponse) => {
         this.result = response.result;
         this.isLoading = false;
+        this.loadHistory();
       },
       error: (err) => {
-        this.error = err.message || 'Erreur lors de la génération du texte';
+        this.error = err.message;
         this.isLoading = false;
       }
     });
@@ -92,9 +162,10 @@ export class AppComponent {
       next: (response: GenerateResponse) => {
         this.result = response.result;
         this.isLoading = false;
+        this.loadHistory();
       },
       error: (err) => {
-        this.error = err.message || 'Erreur lors de la génération de l\'image';
+        this.error = err.message;
         this.isLoading = false;
       }
     });
@@ -105,12 +176,35 @@ export class AppComponent {
       next: (blob: Blob) => {
         this.videoUrl = URL.createObjectURL(blob);
         this.isLoading = false;
+        this.loadHistory();
       },
       error: (err) => {
-        this.error = err.message || 'Erreur lors de la génération de la vidéo';
+        this.error = err.message;
         this.isLoading = false;
       }
     });
+  }
+
+  // ===== HISTORIQUE =====
+
+  loadHistory(): void {
+    this.apiService.getHistory().subscribe({
+      next: (history) => this.history = history,
+      error: (err) => console.error('Erreur historique:', err)
+    });
+  }
+
+  toggleHistory(): void {
+    this.showHistory = !this.showHistory;
+  }
+
+  useHistoryItem(item: ChatHistory): void {
+    this.prompt = item.prompt;
+    this.selectedType = item.type as any;
+    if (item.type === 'text' || item.type === 'image') {
+      this.result = item.response;
+    }
+    this.showHistory = false;
   }
   
   download(): void {

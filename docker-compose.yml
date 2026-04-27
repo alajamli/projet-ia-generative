@@ -4,13 +4,18 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: ia-backend
+    container_name: ia-backend-
     ports:
       - "8000:8000"
     env_file:
       - ./backend/.env
+    environment:
+      - PORT=8000
+      - SECRET_KEY=votre_cle_secrete_pour_docker_12345
+      - FRONTEND_URL=http://localhost:3000
     volumes:
       - ./backend/output:/app/output
+      - backend_db:/app
     restart: unless-stopped
 
   # ===== FRONTEND =====
@@ -18,9 +23,12 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: ia-frontend
+    container_name: ia-frontend-
     ports:
       - "3000:80"
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  backend_db:
